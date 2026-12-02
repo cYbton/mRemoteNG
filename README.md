@@ -37,8 +37,8 @@ this build.
   picture scales while you drag the window, splitter or a panel, and when you let go the session takes the new
   size in place – no reconnect. Sizes are kept within what RDP accepts, nothing is sent while the tab is hidden.
 - **Reconnect only when it makes sense.** After an unexpected disconnect a themed reconnect window stays until the
-  session is back (at most 30 attempts, with a check of the RDP port). After a server restart it waits for the
-  server; after a sign-out or a shutdown it waits until the server was down, else the tab closes after a minute.
+  session is back (for up to 20 minutes, with a check of the RDP port). After a server restart it waits for the
+  server; after a sign-out or a shutdown it waits until the server was down, else the tab closes after three minutes.
   No reconnect after a failed first connect, after *Disconnect* or when the session was taken over elsewhere.
 - **Fast and calm connecting.** No white flash before the session shows (the connection area keeps the theme
   background), the session is repainted once it is connected, and the first connection after the start doesn't
@@ -82,15 +82,15 @@ this build.
 - **Layout:** the window starts maximized on the main screen; on the left (250 px) the connection tree and the
   Config panel share their place, and every start shows the connection tree in front; Notifications are hidden
   and back via the *View* menu, which got entries for Connections and Config; the panel tab strip shows only
-  when *Always show panel tabs* is set; no minimize arrow on the tabs.
+  when *Always show panel tabs* is set; no minimize arrow on the tabs; taller connection tabs.
 - **Start:** the splash screen shows right away, on the screen the window opens on; the log records how long the
   start took.
 
 ### Defaults and settings
 
 - **Built-in training defaults:** English UI, no tray icon, no quick connect toolbar, no close confirmation, quiet
-  notifications (no pop-ups for errors), automatic reconnect, PuTTY sessions hidden in the tree, no connection
-  file backups, no password prompt for user profiles on start.
+  notifications (no pop-ups for errors), no closing of tabs by double-click, automatic reconnect, PuTTY sessions
+  hidden in the tree, no connection file backups, no password prompt for user profiles on start.
 - **Settings carry over:** all option pages are taken over when a new version starts.
 - **Version:** `1.78.2 (sysprep.io.N)` – in the About dialog, the splash screen and the file version.
 

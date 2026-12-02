@@ -37,8 +37,9 @@ namespace mRemoteNG.UI.Forms
             StartPosition = FormStartPosition.Manual;
             BackColor = PanelColor;
             DoubleBuffered = true;
-            AutoScaleMode = AutoScaleMode.Dpi;
-            AutoScaleDimensions = new SizeF(96F, 96F);
+            // sysprep fork: sized from the screen's DPI by hand (ApplyDpiSize) - WinForms' auto scaling left the
+            // window at 96 DPI size on a scaled screen while the drawing used the screen's DPI, so it was cut off
+            AutoScaleMode = AutoScaleMode.None;
             ClientSize = new Size(450, 120);
             Text = "mRemoteNG";
         }
@@ -54,6 +55,21 @@ namespace mRemoteNG.UI.Forms
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            ApplyDpiSize();
+        }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            ApplyDpiSize();
+            Invalidate();
+        }
+
+        // 450 x 120 at 96 DPI, centred on the screen area
+        private void ApplyDpiSize()
+        {
+            float scale = DeviceDpi / 96F;
+            ClientSize = new Size((int)Math.Round(450 * scale), (int)Math.Round(120 * scale));
             Rectangle area = _screenArea.IsEmpty ? (Screen.PrimaryScreen ?? Screen.AllScreens[0]).WorkingArea : _screenArea;
             Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
         }

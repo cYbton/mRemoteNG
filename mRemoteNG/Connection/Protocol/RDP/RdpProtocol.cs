@@ -955,9 +955,9 @@ namespace mRemoteNG.Connection.Protocol.RDP
             if (reconnectAttemptFailed && Properties.OptionsAdvancedPage.Default.ReconnectOnDisconnect)
             {
                 // sysprep fork: the same box polls again - a new one with every attempt flashed up and always
-                // started grey again. After MaxReconnectAttempts it stops (red) and waits for Close.
+                // started grey again. After ReconnectTimeout it stops (red) and waits for Close.
                 ReconnectGroup.ServerReady = false;
-                if (++_reconnectAttempts < MaxReconnectAttempts)
+                if (DateTime.UtcNow - _reconnectStartedUtc < ReconnectTimeout)
                     tmrReconnect.Enabled = true;
                 return;
             }
@@ -979,7 +979,6 @@ namespace mRemoteNG.Connection.Protocol.RDP
                 _waitForServerDown = extendedReason is ExtendedDisconnectReasonCode.exDiscReasonAPIInitiatedLogoff
                                                     or ExtendedDisconnectReasonCode.exDiscReasonLogoffByUser;
                 _reconnectStartedUtc = DateTime.UtcNow;
-                _reconnectAttempts = 0;
 
                 ReconnectGroup = new ReconnectGroup();
                 ReconnectGroup.CloseClicked += Event_ReconnectGroupCloseClicked;
@@ -1118,10 +1117,11 @@ namespace mRemoteNG.Connection.Protocol.RDP
         #region Reconnect Stuff
 
         // sysprep fork: state of the automatic reconnect
-        private const int MaxReconnectAttempts = 30;
-        private static readonly TimeSpan SignOutGracePeriod = TimeSpan.FromSeconds(60);
+        // a server restart: the shutdown (services, updates) keeps the RDP port open for minutes, the boot refuses
+        // logons for a while after the port is open again
+        private static readonly TimeSpan SignOutGracePeriod = TimeSpan.FromMinutes(3);
+        private static readonly TimeSpan ReconnectTimeout = TimeSpan.FromMinutes(20);
         private int _reconnectCheckRunning;
-        private int _reconnectAttempts;
         private bool _waitForServerDown;
         private DateTime _reconnectStartedUtc;
 
@@ -1138,7 +1138,7 @@ namespace mRemoteNG.Connection.Protocol.RDP
                 if (reconnectGroup == null || reconnectGroup.IsDisposed) return;
 
                 // sysprep fork: after the session ended, wait until the server is seen down (a restart). Still
-                // up after a minute means a plain sign-out - the tab closes as without automatic reconnect.
+                // up after SignOutGracePeriod means a plain sign-out - the tab closes as without automatic reconnect.
                 if (_waitForServerDown)
                 {
                     if (srvReady)
@@ -1192,7 +1192,7 @@ namespace mRemoteNG.Connection.Protocol.RDP
                     string.Format(Language.AutomaticReconnectError, connectionInfo.Hostname),
                     ex, MessageClass.WarningMsg, false);
                 ReconnectGroup.ServerReady = false;
-                if (++_reconnectAttempts < MaxReconnectAttempts)
+                if (DateTime.UtcNow - _reconnectStartedUtc < ReconnectTimeout)
                     tmrReconnect.Enabled = true;
             }
         }

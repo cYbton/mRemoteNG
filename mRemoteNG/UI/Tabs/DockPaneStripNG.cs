@@ -443,11 +443,14 @@ namespace mRemoteNG.UI.Tabs
             return height;
         }
 
+        // sysprep fork: taller connection tabs - easier to hit than a tab just as high as its text
+        private int DocumentTabExtraHeight => LogicalToDeviceUnits(10);
+
         private int MeasureHeight_Document()
         {
             int height =
                 Math.Max(
-                         DocumentTextFont.Height + DocumentTabGapTop +
+                         DocumentTextFont.Height + DocumentTabGapTop + DocumentTabExtraHeight +
                          (PatchController.EnableHighDpi == true ? DocumentIconGapBottom : 0),
                          ButtonOverflow.Height + DocumentButtonGapTop + DocumentButtonGapBottom)
               + DocumentStripGapBottom + DocumentStripGapTop;
@@ -1018,9 +1021,10 @@ namespace mRemoteNG.UI.Tabs
 
             Rectangle rectCloseButton = GetCloseButtonRect(rect, tab.Content);
             Rectangle rectMinimizeButton = GetMinimizeButtonRect(rect, tab.Content);
+            // sysprep fork: the icon centred in the (taller) tab
             Rectangle rectIcon = new(
                                          rect.X + DocumentIconGapLeft,
-                                         rect.Y + rect.Height - DocumentIconGapBottom - DocumentIconHeight,
+                                         rect.Y + (rect.Height - DocumentIconHeight) / 2,
                                          DocumentIconWidth, DocumentIconHeight);
             Rectangle rectText = PatchController.EnableHighDpi == true
                 ? new Rectangle(
@@ -1380,9 +1384,12 @@ namespace mRemoteNG.UI.Tabs
         private Rectangle GetRightAlignedDocumentButtonRect(Rectangle rectTab)
         {
             const int gap = 3;
-            int imageSize = PatchController.EnableHighDpi == true ? rectTab.Height - gap * 2 : 15;
+            // sysprep fork: as large as before the taller tabs, centred in the tab
+            int imageSize = PatchController.EnableHighDpi == true
+                ? Math.Max(15, rectTab.Height - DocumentTabExtraHeight - gap * 2)
+                : 15;
             int rightEdge = Math.Min(rectTab.Right, TabsRectangle.Right);
-            return new Rectangle(rightEdge - imageSize - gap - 1, rectTab.Y + gap, imageSize,
+            return new Rectangle(rightEdge - imageSize - gap - 1, rectTab.Y + (rectTab.Height - imageSize) / 2, imageSize,
                                  imageSize);
         }
 
