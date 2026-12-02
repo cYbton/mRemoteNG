@@ -10,6 +10,10 @@ using System.Runtime.Versioning;
 using System.Windows.Forms.VisualStyles;
 using System.IO;
 using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using mRemoteNG.UI.Window;
+using WeifenLuo.WinFormsUI.Docking;
 
 
 namespace mRemoteNG.Connection.Protocol.Http
@@ -31,6 +35,12 @@ namespace mRemoteNG.Connection.Protocol.Http
         private readonly WebLogin _webLogin = new();
         private System.Windows.Forms.Timer? _automaticLoginTimer;
         private DateTime _automaticLoginUntil;
+
+        // sysprep fork: tabs opened from a page (see CoreWebView2_NewWindowRequested) share the opener's user data
+        // folder, which is deleted when its last tab closes
+        private static readonly ConditionalWeakTable<ConnectionInfo, HTTPBase> PopupOpeners = new();
+        private static readonly Dictionary<string, int> UserDataFolderUsers = new(StringComparer.OrdinalIgnoreCase);
+        private bool _userDataFolderReleased;
 
         #endregion
 
@@ -117,14 +127,29 @@ namespace mRemoteNG.Connection.Protocol.Http
         {
             try
             {
-                // Create the WebView2 environment with a unique user data folder
-                _webView2Environment = await CoreWebView2Environment.CreateAsync(null, _userDataFolder);
-                
+                // sysprep fork: a tab opened from a page shares the browser session of the tab it came from
+                ConnectionInfo info = InterfaceControl.Info;
+                bool isPopup = PopupOpeners.TryGetValue(info, out HTTPBase? opener) && opener._webView2Environment != null;
+                if (isPopup)
+                {
+                    PopupOpeners.Remove(info);
+                    _userDataFolder = opener!._userDataFolder;
+                    _webView2Environment = opener._webView2Environment;
+                }
+                else
+                {
+                    // Create the WebView2 environment with a unique user data folder
+                    _webView2Environment = await CoreWebView2Environment.CreateAsync(null, _userDataFolder);
+                }
+                lock (UserDataFolderUsers)
+                    UserDataFolderUsers[_userDataFolder] = UserDataFolderUsers.GetValueOrDefault(_userDataFolder) + 1;
+
                 // Initialize the WebView2 control with the custom environment
                 await webView2.EnsureCoreWebView2Async(_webView2Environment);
-                
-                // Prevent popups from opening in new windows
+
+                // new windows become tabs
                 webView2.CoreWebView2.NewWindowRequested += CoreWebView2_NewWindowRequested;
+                if (isPopup) webView2.CoreWebView2.DocumentTitleChanged += CoreWebView2_DocumentTitleChanged;
                 webView2.CoreWebView2.ServerCertificateErrorDetected += CoreWebView2_ServerCertificateErrorDetected;
                 webView2.CoreWebView2.BasicAuthenticationRequested += CoreWebView2_BasicAuthenticationRequested;
                 StartAutomaticLogin(webView2);
@@ -193,10 +218,53 @@ namespace mRemoteNG.Connection.Protocol.Http
             }
         }
 
-        private void CoreWebView2_NewWindowRequested(object sender, CoreWebView2NewWindowRequestedEventArgs e)
+        // sysprep fork: a page that opens a new window (target=_blank, window.open - e.g. "Open Citrix Licensing
+        // Manager" in Web Studio) gets a new tab right of this one instead of a browser window: with this connection's
+        // credentials and the same browser session (cookies). The tab isn't added to the connection tree.
+        private void CoreWebView2_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
         {
-            // Suppress the popup (prevent it from opening in a new window)
             e.Handled = true;
+            ConnectionInfo? source = InterfaceControl?.Info;
+            if (source == null || !Uri.TryCreate(e.Uri, UriKind.Absolute, out Uri? uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return;
+
+            try
+            {
+                ConnectionInfo popup = new();
+                popup.CopyFrom(DefaultConnectionInfo.Instance);
+                popup.Name = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+                popup.Hostname = uri.AbsoluteUri;
+                popup.Protocol = uri.Scheme == Uri.UriSchemeHttps ? ProtocolType.HTTPS : ProtocolType.HTTP;
+                popup.SetDefaultPort(); // GetUrl takes the full URL as it is
+                popup.RenderingEngine = source.RenderingEngine;
+                popup.Username = source.Username;
+                popup.Domain = source.Domain;
+                popup.Password = source.Password;
+                popup.Icon = source.Icon;
+                popup.Panel = string.IsNullOrEmpty(source.Panel) ? Language.General : source.Panel;
+                popup.IsQuickConnect = true;
+                PopupOpeners.AddOrUpdate(popup, this);
+
+                ConnectionTab? tab = InterfaceControl.Parent as ConnectionTab;
+                DockPane? pane = tab?.Pane;
+                int index = tab != null && pane != null ? pane.DisplayingContents.IndexOf(tab) : -1;
+                Runtime.ConnectionInitiator.OpenConnection(popup, ConnectionInfo.Force.DoNotJump,
+                    tab?.DockPanel?.FindForm() as ConnectionWindow, pane, index >= 0 ? index + 1 : null);
+            }
+            catch (Exception ex)
+            {
+                Runtime.MessageCollector.AddExceptionStackTrace($"Opening {e.Uri} in a new tab failed", ex);
+            }
+        }
+
+        // sysprep fork: a tab opened from a page shows the page's title
+        private void CoreWebView2_DocumentTitleChanged(object? sender, object e)
+        {
+            if (sender is not CoreWebView2 core || InterfaceControl?.Parent is not ConnectionTab tab) return;
+            string title = core.DocumentTitle?.Trim() ?? "";
+            if (title.Length == 0) return;
+            if (title.Length > 40) title = title[..37] + "...";
+            tab.TabText = title.Replace("&", "&&");
         }
 
         // sysprep fork: the lab's web interfaces (firewall, Citrix, ...) use self-signed certificates - accepted in
@@ -484,9 +552,23 @@ namespace mRemoteNG.Connection.Protocol.Http
             {
                 // There is no Dispose method for CoreWebView2Environment, so just set to null
                 _webView2Environment = null;
-                
+
+                // sysprep fork: the folder stays while another tab of the same browser session still uses it
+                if (_userDataFolderReleased || string.IsNullOrEmpty(_userDataFolder)) return;
+                _userDataFolderReleased = true;
+                lock (UserDataFolderUsers)
+                {
+                    int users = UserDataFolderUsers.GetValueOrDefault(_userDataFolder);
+                    if (users > 1)
+                    {
+                        UserDataFolderUsers[_userDataFolder] = users - 1;
+                        return;
+                    }
+                    UserDataFolderUsers.Remove(_userDataFolder);
+                }
+
                 // Clean up the temporary user data folder
-                if (!string.IsNullOrEmpty(_userDataFolder) && Directory.Exists(_userDataFolder))
+                if (Directory.Exists(_userDataFolder))
                 {
                     try
                     {

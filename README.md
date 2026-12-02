@@ -56,6 +56,8 @@ this build.
   keystrokes, so it works with any web framework; a login page is never sent twice (no account lockout).
 - HTTP login prompts (Basic/NTLM, e.g. Windows Admin Center) are answered with the connection's credentials, and
   the self-signed certificates of the lab's web interfaces are accepted without a warning page.
+- A link or button that opens a new window (e.g. *Open Citrix Licensing Manager* in Web Studio) opens a new tab
+  right of its own instead: same credentials, same browser session, the page title as tab name.
 
 ### SSH
 

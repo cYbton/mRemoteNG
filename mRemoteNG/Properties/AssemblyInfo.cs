@@ -23,7 +23,7 @@ using System.Resources;
 [assembly: AssemblyCulture("")]
 
 // Version information
-[assembly: AssemblyVersion("1.78.2.15")]
-[assembly: AssemblyFileVersion("1.78.2.15")]
+[assembly: AssemblyVersion("1.78.2.16")]
+[assembly: AssemblyFileVersion("1.78.2.16")]
 [assembly: NeutralResourcesLanguageAttribute("en-US")]
-[assembly: AssemblyInformationalVersion("1.78.2 (sysprep.io.15) x64")]
+[assembly: AssemblyInformationalVersion("1.78.2 (sysprep.io.16) x64")]
