@@ -28,9 +28,10 @@ $Workflow = "sysprep-build.yml"
 $TestPath = [System.IO.Path]::GetFullPath($TestPath)
 
 function Get-BuildRunList([string]$Sha) {
-    $json = gh run list --repo $Repo --workflow $Workflow --commit $Sha --limit 50 --json databaseId,status,conclusion,headBranch,createdAt
+    # filtered here: GitHub's --commit/--branch filters miss new runs (2026-12)
+    $json = gh run list --repo $Repo --workflow $Workflow --limit 50 --json databaseId,status,conclusion,headBranch,headSha,createdAt
     if ($LASTEXITCODE -ne 0) { throw "gh run list failed" }
-    @($json | ConvertFrom-Json | Where-Object { $_.headBranch -eq $Branch } | Sort-Object createdAt -Descending)
+    @($json | ConvertFrom-Json | Where-Object { $_.headBranch -eq $Branch -and $_.headSha -eq $Sha } | Sort-Object createdAt -Descending)
 }
 
 function Wait-BuildRun([long]$RunId) {

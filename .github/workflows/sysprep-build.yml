@@ -140,7 +140,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $run = gh run list -R '${{ github.repository }}' --workflow sysprep-build.yml --branch sysprep --commit '${{ github.sha }}' --status success --json databaseId --jq '.[0].databaseId'
+          # filtered here: GitHub's --commit/--branch/--status filters miss new runs (2026-12)
+          $runs = gh run list -R '${{ github.repository }}' --workflow sysprep-build.yml --limit 100 --json databaseId,headBranch,headSha,conclusion,createdAt | ConvertFrom-Json
+          $run = $runs | Where-Object { $_.headBranch -eq 'sysprep' -and $_.headSha -eq '${{ github.sha }}' -and $_.conclusion -eq 'success' } |
+              Sort-Object createdAt -Descending | Select-Object -First 1 -ExpandProperty databaseId
           if (-not $run) { throw "No successful build of commit ${{ github.sha }} on the sysprep branch - push it, test it, then tag it" }
           gh run download $run -R '${{ github.repository }}' -n '${{ steps.version.outputs.zip }}' -D tested
           if ($LASTEXITCODE -ne 0) { throw "Zip of run $run not found (artifacts are kept 14 days)" }
