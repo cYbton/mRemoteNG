@@ -906,6 +906,7 @@ namespace mRemoteNG.Connection.Protocol.RDP
                 _rdpClient.OnDisconnected += RDPEvent_OnDisconnected;
                 _rdpClient.OnIdleTimeoutNotification += RDPEvent_OnIdleTimeoutNotification;
                 _rdpClient.OnLeaveFullScreenMode += RDPEvent_OnLeaveFullscreenMode;
+                _rdpClient.OnRemoteDesktopSizeChange += RDPEvent_OnRemoteDesktopSizeChange; // sysprep fork
             }
             catch (Exception ex)
             {
@@ -1067,6 +1068,19 @@ namespace mRemoteNG.Connection.Protocol.RDP
 
         // sysprep fork: hooks for the RDP 8+ resize handling (RdpProtocol8)
         protected virtual void OnSessionLoginComplete()
+        {
+        }
+
+        // sysprep fork: the size the server actually gave the session (after the connect and after every
+        // resize) - RdpProtocol8 checks its resize requests against it
+        private void RDPEvent_OnRemoteDesktopSizeChange(int width, int height)
+        {
+            Runtime.MessageCollector.AddMessage(MessageClass.DebugMsg,
+                $"Remote desktop of \"{connectionInfo?.Hostname}\" is now {width}x{height}");
+            OnRemoteDesktopSizeChanged(new System.Drawing.Size(width, height));
+        }
+
+        protected virtual void OnRemoteDesktopSizeChanged(System.Drawing.Size size)
         {
         }
 

@@ -35,7 +35,8 @@ this build.
 
 - **The session follows the window.** With *Fit to window* and *automatic resize* (as in mRemoteNG 1.76) the
   picture scales while you drag the window, splitter or a panel, and when you let go the session takes the new
-  size in place – no reconnect. Sizes are kept within what RDP accepts, nothing is sent while the tab is hidden.
+  size in place – no reconnect. Sizes are kept within what RDP accepts; a tab in the background gets the new size when it is
+  shown, every logon fits the session to its tab, and a size the server did not take is asked for again.
 - **Reconnect only when it makes sense.** After an unexpected disconnect a themed reconnect window stays until the
   session is back (for up to 20 minutes, with a check of the RDP port). After a server restart it waits for the
   server; after a sign-out or a shutdown it waits until the server was down, else the tab closes after three minutes.

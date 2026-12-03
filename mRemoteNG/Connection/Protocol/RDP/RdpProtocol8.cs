@@ -31,9 +31,21 @@ namespace mRemoteNG.Connection.Protocol.RDP
         private Size _pendingResizeSize;
         private bool _hasPendingResize = false;
 
-        // sysprep fork: the size last sent to the session - a resize to the same size again is skipped,
-        // each one makes the server rebuild the desktop
-        private Size _lastSessionSize = Size.Empty;
+        // sysprep fork: the session's size as the server reports it (OnRemoteDesktopSizeChange) - a resize to
+        // the size the session already has is skipped, each one makes the server rebuild the desktop
+        private Size _sessionSize = Size.Empty;
+
+        // sysprep fork: a resize request is checked a few seconds later against the size the server reports;
+        // a request the server did not take (sent too early after the logon, or while the previous one was
+        // still running) is sent again - before, the session kept its old size and the picture stayed scaled
+        // (distorted, or with empty bars at the sides) until the window was moved or resized once more
+        private Size _requestedSize = Size.Empty;
+        private int _requestAttempts;
+        private bool _sizeReportSeen;
+        private bool _noSizeReports;
+        private Timer _resizeCheckTimer;
+        private const int ResizeCheckMilliseconds = 4000;
+        private const int MaxResizeAttempts = 3;
 
         public RdpProtocol8()
         {
@@ -58,6 +70,11 @@ namespace mRemoteNG.Connection.Protocol.RDP
             // are not rooted and do not accumulate memory leaks or spurious callbacks.
             _frmMain.ResizeEnd += ResizeEnd;
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            // sysprep fork: a tab that was in the background while the window changed size gets the new size
+            // when it is shown (a hidden tab is not resized)
+            InterfaceControl.VisibleChanged += InterfaceControl_VisibleChanged;
+            _resizeCheckTimer = new Timer { Interval = ResizeCheckMilliseconds };
+            _resizeCheckTimer.Tick += ResizeCheckTimer_Tick;
 
             // https://learn.microsoft.com/en-us/windows/win32/termserv/imsrdpextendedsettings-property
             if (connectionInfo.UseRestrictedAdmin)
@@ -111,6 +128,10 @@ namespace mRemoteNG.Connection.Protocol.RDP
                     $"Resize() - Window state changed from {LastWindowState} to {_frmMain.WindowState}, calling DoResizeClient()");
                 LastWindowState = _frmMain.WindowState;
                 DoResizeClient();
+                // sysprep fork: and once more when the layout has settled (the panel may still change after
+                // the window state did); skipped if the session already has that size
+                if (InterfaceControl?.Info?.Resolution == RDPResolutions.FitToWindow && InterfaceControl.Info.AutomaticResize)
+                    ScheduleDebouncedResize();
             }
             else if (InterfaceControl?.Info?.Resolution == RDPResolutions.FitToWindow && InterfaceControl.Info.AutomaticResize)
             {
@@ -192,11 +213,11 @@ namespace mRemoteNG.Connection.Protocol.RDP
             {
                 if (InterfaceControl.InvokeRequired)
                 {
-                    InterfaceControl.BeginInvoke(new Action(DoResizeClient));
+                    InterfaceControl.BeginInvoke(new Action(ApplyDebouncedResize));
                 }
                 else
                 {
-                    DoResizeClient();
+                    ApplyDebouncedResize();
                 }
             }
             catch (ObjectDisposedException ex)
@@ -209,6 +230,70 @@ namespace mRemoteNG.Connection.Protocol.RDP
                 Runtime.MessageCollector?.AddMessage(MessageClass.DebugMsg,
                     $"ResizeDebounceTimer_Elapsed: control handle unavailable during BeginInvoke ({ex.GetType().Name})");
             }
+        }
+
+        // sysprep fork: not while the mouse button is still down (a splitter or window edge held still for a
+        // moment) - the session would be resized in the middle of the drag
+        private void ApplyDebouncedResize()
+        {
+            if (InterfaceControl == null || InterfaceControl.IsDisposed) return;
+            if ((System.Windows.Forms.Control.MouseButtons & MouseButtons.Left) != 0)
+            {
+                ScheduleDebouncedResize();
+                return;
+            }
+            DoResizeClient();
+        }
+
+        private void InterfaceControl_VisibleChanged(object sender, EventArgs e)
+        {
+            if (InterfaceControl is { Visible: true, IsDisposed: false } &&
+                InterfaceControl.Info?.Resolution == RDPResolutions.FitToWindow && InterfaceControl.Info.AutomaticResize)
+                ScheduleDebouncedResize();
+        }
+
+        private void ResizeCheckTimer_Tick(object sender, EventArgs e)
+        {
+            _resizeCheckTimer.Stop();
+            if (!loginComplete || _requestedSize.IsEmpty || InterfaceControl == null || InterfaceControl.IsDisposed) return;
+
+            if (_sessionSize == _requestedSize)
+            {
+                _requestedSize = Size.Empty;
+                return;
+            }
+
+            if (_requestAttempts >= MaxResizeAttempts)
+            {
+                if (!_sizeReportSeen)
+                {
+                    // the client never reports a size: from now on a request counts as done, instead of
+                    // asking the server three times on every resize
+                    _sessionSize = _requestedSize;
+                    _noSizeReports = true;
+                }
+                else
+                {
+                    Runtime.MessageCollector.AddMessage(MessageClass.WarningMsg,
+                        $"The session of '{connectionInfo.Hostname}' stays at {_sessionSize.Width}x{_sessionSize.Height} - the server did not take {_requestedSize.Width}x{_requestedSize.Height} after {_requestAttempts} attempts.", true);
+                }
+                _requestedSize = Size.Empty;
+                return;
+            }
+
+            Runtime.MessageCollector.AddMessage(MessageClass.DebugMsg,
+                $"Session of '{connectionInfo.Hostname}' is {_sessionSize.Width}x{_sessionSize.Height} instead of {_requestedSize.Width}x{_requestedSize.Height} - asking again");
+            DoResizeClient(true);
+        }
+
+        protected override void OnRemoteDesktopSizeChanged(Size size)
+        {
+            base.OnRemoteDesktopSizeChanged(size);
+            _sizeReportSeen = true;
+            _sessionSize = size;
+            if (InterfaceControl?.Info?.Resolution == RDPResolutions.FitToWindow && InterfaceControl.Info.AutomaticResize &&
+                Control is { IsDisposed: false })
+                FitControlToPanel();
         }
 
         private void OnDisplaySettingsChanged(object sender, EventArgs e)
@@ -236,7 +321,10 @@ namespace mRemoteNG.Connection.Protocol.RDP
             return new AxMsRdpClient8NotSafeForScripting();
         }
 
-        private void DoResizeClient()
+        private void DoResizeClient() => DoResizeClient(false);
+
+        // askAgain: the check found the session not at the size requested last - send it once more
+        private void DoResizeClient(bool askAgain)
         {
             if (!loginComplete)
             {
@@ -295,20 +383,40 @@ namespace mRemoteNG.Connection.Protocol.RDP
                 // avoids the client rounding it and scaling the picture by one pixel.
                 size = new Size(Math.Clamp(size.Width, 200, 8192) & ~1, Math.Clamp(size.Height, 200, 8192));
 
-                // sysprep fork: the same size again (window state change and ResizeEnd often both arrive)
-                // would only make the server rebuild the desktop once more
-                if (size == _lastSessionSize)
+                // sysprep fork: the size the session already has, or the one just asked for and not yet
+                // checked (window state change and ResizeEnd often both arrive), would only make the server
+                // rebuild the desktop once more
+                if (size == _sessionSize)
                 {
+                    _requestedSize = Size.Empty;
+                    _resizeCheckTimer?.Stop();
                     Runtime.MessageCollector.AddMessage(MessageClass.DebugMsg,
                         $"Resize skipped for '{connectionInfo.Hostname}': session already has {size.Width}x{size.Height}");
+                    return;
+                }
+                if (size == _requestedSize && !askAgain)
+                {
+                    Runtime.MessageCollector.AddMessage(MessageClass.DebugMsg,
+                        $"Resize skipped for '{connectionInfo.Hostname}': {size.Width}x{size.Height} already requested");
                     return;
                 }
 
                 Runtime.MessageCollector.AddMessage(MessageClass.DebugMsg,
                     $"Calling UpdateSessionDisplaySettings({size.Width}, {size.Height}) for '{connectionInfo.Hostname}' (Control.Size={Control.Size}, InterfaceControl.Size={InterfaceControl.Size})");
 
+                _requestAttempts = size == _requestedSize ? _requestAttempts + 1 : 1;
+                _requestedSize = size;
                 UpdateSessionDisplaySettings((uint)size.Width, (uint)size.Height);
-                _lastSessionSize = size;
+                _resizeCheckTimer?.Stop();
+                if (_noSizeReports)
+                {
+                    _sessionSize = size;
+                    _requestedSize = Size.Empty;
+                }
+                else
+                {
+                    _resizeCheckTimer?.Start();
+                }
 
                 // sysprep fork: the control may refuse to become smaller than the session until the
                 // session itself has been resized - fit it to the panel once more afterwards
@@ -411,19 +519,32 @@ namespace mRemoteNG.Connection.Protocol.RDP
         protected override void OnSessionDisconnected()
         {
             base.OnSessionDisconnected();
-            _lastSessionSize = Size.Empty;
+            _sessionSize = Size.Empty;
+            _requestedSize = Size.Empty;
+            _resizeCheckTimer?.Stop();
         }
 
+        // sysprep fork: after every logon (also the first one) the session is fitted to the panel - the window
+        // or the panel may have changed size while the connection was being made, and a resize asked for
+        // before the logon was complete was skipped
         protected override void OnSessionLoginComplete()
         {
             base.OnSessionLoginComplete();
-            if (_lastSessionSize == Size.Empty && _hadSession &&
-                InterfaceControl?.Info?.Resolution == RDPResolutions.FitToWindow && InterfaceControl.Info.AutomaticResize)
+            if (_sessionSize.IsEmpty)
+            {
+                try
+                {
+                    _sessionSize = new Size(RdpClient8.DesktopWidth, RdpClient8.DesktopHeight);
+                }
+                catch (Exception ex)
+                {
+                    Runtime.MessageCollector.AddMessage(MessageClass.DebugMsg,
+                        $"Desktop size of '{connectionInfo?.Hostname}' not readable: {ex.Message}");
+                }
+            }
+            if (InterfaceControl?.Info?.Resolution == RDPResolutions.FitToWindow && InterfaceControl.Info.AutomaticResize)
                 ScheduleDebouncedResize();
-            _hadSession = true;
         }
-
-        private bool _hadSession;
 
         protected virtual void UpdateSessionDisplaySettings(uint width, uint height)
         {
@@ -440,6 +561,15 @@ namespace mRemoteNG.Connection.Protocol.RDP
             // Unsubscribe from external/static events to prevent memory leaks
             _frmMain.ResizeEnd -= ResizeEnd;
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+            if (InterfaceControl != null)
+                InterfaceControl.VisibleChanged -= InterfaceControl_VisibleChanged;
+            if (_resizeCheckTimer != null)
+            {
+                _resizeCheckTimer.Stop();
+                _resizeCheckTimer.Tick -= ResizeCheckTimer_Tick;
+                _resizeCheckTimer.Dispose();
+                _resizeCheckTimer = null;
+            }
 
             // Clean up debounce timer
             if (_resizeDebounceTimer != null)
