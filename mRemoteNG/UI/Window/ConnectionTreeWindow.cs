@@ -90,6 +90,19 @@ namespace mRemoteNG.UI.Window
             txtSearch.MinimumSize = new Size(0, 14);
             txtSearch.Size = new Size(txtSearch.Size.Width, 14);
             txtSearch.Multiline = false;
+
+            // sysprep fork: the connection tabs take their height from this panel's header (DockPaneStripNG)
+            msMain.SizeChanged += LayoutDocumentPanes;
+            LocationChanged += LayoutDocumentPanes;
+            DockStateChanged += LayoutDocumentPanes;
+            LayoutDocumentPanes(this, EventArgs.Empty);
+        }
+
+        private void LayoutDocumentPanes(object sender, EventArgs e)
+        {
+            if (DockPanel == null || IsDisposed) return;
+            foreach (DockPane pane in DockPanel.Panes.Where(p => p.DockState == DockState.Document).ToList())
+                pane.PerformLayout();
         }
 
         private void ApplyLanguage()

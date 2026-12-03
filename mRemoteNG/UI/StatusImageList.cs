@@ -14,20 +14,29 @@ namespace mRemoteNG.UI
     {
         public ImageList ImageList { get; }
 
+        // sysprep fork: the icon itself; the images of the list are higher by the row gap
+        private readonly Size _iconSize;
+
+        // Pixels above and below every icon. The image list sets the row height of the tree - icons that fill their
+        // whole square (Citrix) touched the icons of the rows above and below.
+        private const int RowGap = 3;
+
         public StatusImageList()
         {
             DisplayProperties display = new();
             // sysprep fork: icon size of the connection tree as set in the options (Appearance), scaled with the display
             int iconSize = Math.Clamp(Properties.OptionsAppearancePage.Default.ConnectionTreeIconSize, 16, 48);
+            _iconSize = new Size((int)Math.Round(iconSize * display.ResolutionScalingFactor.Width), (int)Math.Round(iconSize * display.ResolutionScalingFactor.Height));
+            int gap = (int)Math.Round(RowGap * display.ResolutionScalingFactor.Height);
 
             ImageList = new ImageList
             {
                 ColorDepth = ColorDepth.Depth32Bit,
-                ImageSize = new Size((int)Math.Round(iconSize * display.ResolutionScalingFactor.Width), (int)Math.Round(iconSize * display.ResolutionScalingFactor.Height)),
+                ImageSize = new Size(_iconSize.Width, _iconSize.Height + 2 * gap),
                 TransparentColor = Color.Transparent
             };
 
-            FillImageList(ImageList);
+            FillImageList();
         }
 
         public object ImageGetter(object rowObject)
@@ -78,9 +87,24 @@ namespace mRemoteNG.UI
                 return DefaultConnectionIcon;
             }
 
-            ImageList.Images.Add(BuildConnectionIconName(connection.Icon, false), image);
-            ImageList.Images.Add(BuildConnectionIconName(connection.Icon, true), WithConnectedDot(image, ImageList.ImageSize));
+            using (Icon sized = new(image, _iconSize))
+            using (Bitmap rendered = sized.ToBitmap())
+                ImageList.Images.Add(BuildConnectionIconName(connection.Icon, false), Padded(rendered));
+            using (Bitmap withDot = WithConnectedDot(image, _iconSize))
+                ImageList.Images.Add(BuildConnectionIconName(connection.Icon, true), Padded(withDot));
             return name;
+        }
+
+        // sysprep fork: the icon at its size, centred in the higher image of the list
+        private Bitmap Padded(Image icon)
+        {
+            Size size = ImageList.ImageSize;
+            Bitmap result = new(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using Graphics gr = Graphics.FromImage(result);
+            gr.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            gr.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+            gr.DrawImage(icon, new Rectangle(0, (size.Height - _iconSize.Height) / 2, _iconSize.Width, _iconSize.Height));
+            return result;
         }
 
         // sysprep fork: a green dot at the bottom right instead of the play button overlay. The icon is rendered
@@ -152,15 +176,15 @@ namespace mRemoteNG.UI
             return small;
         }
 
-        private static void FillImageList(ImageList imageList)
+        private void FillImageList()
         {
             try
             {
                 // sysprep fork: root and folder icons without their white fills in a dark theme; the
                 // connection icons are left alone, they are drawn for any background
-                imageList.Images.Add("Root", DarkThemeIcons.Adapt(Properties.Resources.ASPWebSite_16x));
-                imageList.Images.Add("Folder", DarkThemeIcons.Adapt(Properties.Resources.FolderClosed_16x));
-                imageList.Images.Add("PuttySessions", DarkThemeIcons.Adapt(Properties.Resources.PuttySessions));
+                ImageList.Images.Add("Root", Padded(DarkThemeIcons.Adapt(Properties.Resources.ASPWebSite_16x)));
+                ImageList.Images.Add("Folder", Padded(DarkThemeIcons.Adapt(Properties.Resources.FolderClosed_16x)));
+                ImageList.Images.Add("PuttySessions", Padded(DarkThemeIcons.Adapt(Properties.Resources.PuttySessions)));
             }
             catch (Exception ex)
             {

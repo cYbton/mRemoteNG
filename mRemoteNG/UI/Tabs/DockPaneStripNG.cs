@@ -74,7 +74,6 @@ namespace mRemoteNG.UI.Tabs
         private const int _DocumentIconGapBottom = 2; //2;
         private const int _DocumentIconGapLeft = 8;
         private const int _DocumentIconGapRight = 0;
-        private const int _DocumentIconHeight = 16;
         private const int _DocumentIconWidth = 16;
         private const int _DocumentTextGapRight = 6;
 
@@ -364,9 +363,14 @@ namespace mRemoteNG.UI.Tabs
 
         private static int DocumentIconGapRight => _DocumentIconGapRight;
 
-        private static int DocumentIconWidth => _DocumentIconWidth;
-
-        private static int DocumentIconHeight => _DocumentIconHeight;
+        // sysprep fork: the tab icon as large as the icons of the connection tree, as far as the tab is high
+        // enough for it
+        private int DocumentIconSize(int tabHeight)
+        {
+            int treeIconSize = LogicalToDeviceUnits(Math.Clamp(OptionsAppearancePage.Default.ConnectionTreeIconSize, 16, 48));
+            int room = tabHeight - LogicalToDeviceUnits(8);
+            return Math.Max(LogicalToDeviceUnits(_DocumentIconWidth), Math.Min(treeIconSize, room));
+        }
 
         private static int DocumentTextGapRight => _DocumentTextGapRight;
 
@@ -455,7 +459,27 @@ namespace mRemoteNG.UI.Tabs
                          ButtonOverflow.Height + DocumentButtonGapTop + DocumentButtonGapBottom)
               + DocumentStripGapBottom + DocumentStripGapTop;
 
-            return height;
+            return Math.Max(height, HeightAlignedWithConnectionTree());
+        }
+
+        // sysprep fork: when the connection tree is docked beside the tabs, the tab strip ends where the tree's
+        // toolbar ends - the connection tabs line up with the header of the panel (caption and toolbar).
+        // ConnectionTreeWindow lays the document panes out again when its header changes.
+        private int HeightAlignedWithConnectionTree()
+        {
+            if (App.AppWindows.ExistingTreeForm is not { IsDisposed: false } tree) return 0;
+            DockPane treePane = tree.Pane;
+            if (treePane == null || treePane == DockPane || treePane.DockPanel != DockPane.DockPanel ||
+                treePane.DockState is not (DockState.DockLeft or DockState.DockRight) ||
+                !treePane.Visible || !DockPane.Visible || !tree.msMain.IsHandleCreated || !DockPane.IsHandleCreated)
+                return 0;
+
+            int stripTop = DockPane.PointToScreen(new Point(0, Top)).Y;
+            if (Math.Abs(treePane.PointToScreen(Point.Empty).Y - stripTop) > LogicalToDeviceUnits(4))
+                return 0; // not side by side at the top
+
+            int height = tree.msMain.PointToScreen(new Point(0, tree.msMain.Height)).Y - stripTop;
+            return height <= LogicalToDeviceUnits(100) ? height : 0;
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -766,7 +790,7 @@ namespace mRemoteNG.UI.Tabs
 
             int width;
             if (DockPane.DockPanel.ShowDocumentIcon)
-                width = sizeText.Width + DocumentIconWidth + DocumentIconGapLeft + DocumentIconGapRight +
+                width = sizeText.Width + DocumentIconSize(height) + DocumentIconGapLeft + DocumentIconGapRight +
                         DocumentTextGapRight;
             else
                 width = sizeText.Width + DocumentIconGapLeft + DocumentTextGapRight;
@@ -1022,15 +1046,16 @@ namespace mRemoteNG.UI.Tabs
             Rectangle rectCloseButton = GetCloseButtonRect(rect, tab.Content);
             Rectangle rectMinimizeButton = GetMinimizeButtonRect(rect, tab.Content);
             // sysprep fork: the icon centred in the (taller) tab
+            int iconSize = DocumentIconSize(rect.Height);
             Rectangle rectIcon = new(
                                          rect.X + DocumentIconGapLeft,
-                                         rect.Y + (rect.Height - DocumentIconHeight) / 2,
-                                         DocumentIconWidth, DocumentIconHeight);
+                                         rect.Y + (rect.Height - iconSize) / 2,
+                                         iconSize, iconSize);
             Rectangle rectText = PatchController.EnableHighDpi == true
                 ? new Rectangle(
                                 rect.X + DocumentIconGapLeft,
                                 rect.Y + rect.Height - DocumentIconGapBottom - DocumentTextFont.Height,
-                                DocumentIconWidth, DocumentTextFont.Height)
+                                iconSize, DocumentTextFont.Height)
                 : rectIcon;
             if (DockPane.DockPanel.ShowDocumentIcon)
             {
@@ -1133,8 +1158,12 @@ namespace mRemoteNG.UI.Tabs
             if (image != null && !rectCloseButtonVisual.IsEmpty && rectCloseButtonVisual != rectMinimizeButtonVisual)
                 g.DrawImage(image, rectCloseButtonVisual);
 
-            if (rectTab.Contains(rectIcon) && DockPane.DockPanel.ShowDocumentIcon)
-                g.DrawIcon(tab.Content.DockHandler.Icon, rectIcon);
+            if (rectTab.Contains(rectIcon) && DockPane.DockPanel.ShowDocumentIcon && tab.Content.DockHandler.Icon is { } icon)
+            {
+                // the image of the icon file nearest to the size, not a stretched 16 px one
+                using Icon sized = new(icon, rectIcon.Size);
+                g.DrawIcon(sized, rectIcon);
+            }
         }
 
         private Color? GetCustomTabColor(IDockContent content)
@@ -1386,7 +1415,7 @@ namespace mRemoteNG.UI.Tabs
             const int gap = 3;
             // sysprep fork: as large as before the taller tabs, centred in the tab
             int imageSize = PatchController.EnableHighDpi == true
-                ? Math.Max(15, rectTab.Height - DocumentTabExtraHeight - gap * 2)
+                ? Math.Max(15, DocumentTextFont.Height + DocumentIconGapBottom - gap * 2)
                 : 15;
             int rightEdge = Math.Min(rectTab.Right, TabsRectangle.Right);
             return new Rectangle(rightEdge - imageSize - gap - 1, rectTab.Y + (rectTab.Height - imageSize) / 2, imageSize,

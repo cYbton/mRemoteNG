@@ -73,7 +73,8 @@ this build.
   areas while connecting, a themed reconnect window, the Japanese color names only for a Japanese UI.
 - **Font sizes** in *Options > Appearance*: connection tree, program (tabs, panels, dialogs, option pages – fixed
   layouts grow with the font) and the icon size of the tree; the Config panel uses the tree's font size.
-- **Connection tree:** a green dot marks connected sessions; no selection jumps around while you work in a tab; no
+- **Connection tree:** a bit of space between the rows (icons that fill their square no longer touch); a green dot
+  marks connected sessions; no selection jumps around while you work in a tab; no
   grey line below the last node.
 - **Icons:** the Azure, Citrix and network icon sets of the sysprep.io lab diagrams, mRemoteNG's own icons and the
   bearlikelion community set in `Icons/` (see [`Icons/NOTICE.md`](mRemoteNG/Icons/NOTICE.md)). The icon menu of
@@ -82,7 +83,8 @@ this build.
 - **Layout:** the window starts maximized on the main screen; on the left (250 px) the connection tree and the
   Config panel share their place, and every start shows the connection tree in front; Notifications are hidden
   and back via the *View* menu, which got entries for Connections and Config; the panel tab strip shows only
-  when *Always show panel tabs* is set; no minimize arrow on the tabs; taller connection tabs.
+  when *Always show panel tabs* is set; no minimize arrow on the tabs; the connection tabs are as high as the header of the connection tree beside them
+  (caption and toolbar), their icons as large as the icons in the tree.
 - **Start:** the splash screen shows right away, on the screen the window opens on; the log records how long the
   start took.
 
