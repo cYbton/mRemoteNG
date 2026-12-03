@@ -75,6 +75,8 @@ namespace mRemoteNG.Connection.Protocol.RDP
             InterfaceControl.VisibleChanged += InterfaceControl_VisibleChanged;
             _resizeCheckTimer = new Timer { Interval = ResizeCheckMilliseconds };
             _resizeCheckTimer.Tick += ResizeCheckTimer_Tick;
+            _redrawAfterResizeTimer = new Timer { Interval = 1500 };
+            _redrawAfterResizeTimer.Tick += RedrawAfterResizeTimer_Tick;
 
             // https://learn.microsoft.com/en-us/windows/win32/termserv/imsrdpextendedsettings-property
             if (connectionInfo.UseRestrictedAdmin)
@@ -294,6 +296,20 @@ namespace mRemoteNG.Connection.Protocol.RDP
             if (InterfaceControl?.Info?.Resolution == RDPResolutions.FitToWindow && InterfaceControl.Info.AutomaticResize &&
                 Control is { IsDisposed: false })
                 FitControlToPanel();
+
+            // the control repaints itself now and once more when the server has sent the desktop at its new
+            // size - a strip at the edge stayed black after a resize until the next one
+            RedrawRdpControl();
+            _redrawAfterResizeTimer?.Stop();
+            _redrawAfterResizeTimer?.Start();
+        }
+
+        private Timer _redrawAfterResizeTimer;
+
+        private void RedrawAfterResizeTimer_Tick(object sender, EventArgs e)
+        {
+            _redrawAfterResizeTimer.Stop();
+            RedrawRdpControl();
         }
 
         private void OnDisplaySettingsChanged(object sender, EventArgs e)
@@ -569,6 +585,13 @@ namespace mRemoteNG.Connection.Protocol.RDP
                 _resizeCheckTimer.Tick -= ResizeCheckTimer_Tick;
                 _resizeCheckTimer.Dispose();
                 _resizeCheckTimer = null;
+            }
+            if (_redrawAfterResizeTimer != null)
+            {
+                _redrawAfterResizeTimer.Stop();
+                _redrawAfterResizeTimer.Tick -= RedrawAfterResizeTimer_Tick;
+                _redrawAfterResizeTimer.Dispose();
+                _redrawAfterResizeTimer = null;
             }
 
             // Clean up debounce timer

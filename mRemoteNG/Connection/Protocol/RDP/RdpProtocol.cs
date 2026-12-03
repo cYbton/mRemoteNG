@@ -1042,7 +1042,7 @@ namespace mRemoteNG.Connection.Protocol.RDP
         // sysprep fork: the RDP control does not always repaint by itself once the cover is gone - with a
         // still desktop on the server nothing new arrives, so the tab stayed empty until a click. Its window
         // and all child windows are told to repaint right away.
-        private void RedrawRdpControl()
+        protected void RedrawRdpControl()
         {
             if (Control is not { IsHandleCreated: true, IsDisposed: false }) return;
 
