@@ -48,6 +48,8 @@ this build.
   graphics pipeline of the newest RDP client, "modem" made the server compress hard and blurred desktop text.
 - **Defaults:** clipboard and Windows key combinations (Alt+Tab, Win+…) redirected, full picture quality (32-bit colour, font smoothing, desktop composition, themes, wallpaper), the newest RDP
   client on the PC (*Highest*) – also for connection files of older formats.
+- *Disable Full Window Drag* and *Disable Menu Animations* are read from connection files of format 2.6 too
+  (Hyper-Lab's generator sets both): a window moved inside the session shows only its frame, which is faster over RDP.
 
 ### Web interfaces (HTTP/HTTPS connections)
 
