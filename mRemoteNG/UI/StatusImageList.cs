@@ -87,8 +87,7 @@ namespace mRemoteNG.UI
                 return DefaultConnectionIcon;
             }
 
-            using (Icon sized = new(image, _iconSize))
-            using (Bitmap rendered = sized.ToBitmap())
+            using (Bitmap rendered = ConnectionIcon.Render(image, _iconSize))
                 ImageList.Images.Add(BuildConnectionIconName(connection.Icon, false), Padded(rendered));
             using (Bitmap withDot = WithConnectedDot(image, _iconSize))
                 ImageList.Images.Add(BuildConnectionIconName(connection.Icon, true), Padded(withDot));
@@ -118,15 +117,7 @@ namespace mRemoteNG.UI
 
         private static Bitmap WithConnectedDot(Icon icon, Size size)
         {
-            Bitmap result = new(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            using (Icon sized = new(icon, size))
-            using (Bitmap rendered = sized.ToBitmap())
-            using (Graphics gr = Graphics.FromImage(result))
-            {
-                gr.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                gr.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-                gr.DrawImage(rendered, new Rectangle(Point.Empty, size));
-            }
+            Bitmap result = ConnectionIcon.Render(icon, size);
 
             float dot = Math.Max(5f, Math.Min(size.Width, size.Height) * 0.45f);
             float ring = Math.Max(1.5f, dot * 0.2f);

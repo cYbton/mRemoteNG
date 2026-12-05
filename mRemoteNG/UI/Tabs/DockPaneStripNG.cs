@@ -372,6 +372,20 @@ namespace mRemoteNG.UI.Tabs
             return Math.Max(LogicalToDeviceUnits(_DocumentIconWidth), Math.Min(treeIconSize, room));
         }
 
+        // sysprep fork: the tab icon rendered once per icon and size, not on every paint
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Icon, Bitmap> DocumentIconImages = new();
+
+        private static Bitmap DocumentIconImage(Icon icon, Size size)
+        {
+            bool found = DocumentIconImages.TryGetValue(icon, out Bitmap cached);
+            if (found && cached.Size == size)
+                return cached;
+            Bitmap image = mRemoteNG.Connection.ConnectionIcon.Render(icon, size);
+            DocumentIconImages.AddOrUpdate(icon, image);
+            if (found) cached.Dispose();
+            return image;
+        }
+
         private static int DocumentTextGapRight => _DocumentTextGapRight;
 
         #endregion
@@ -1160,9 +1174,7 @@ namespace mRemoteNG.UI.Tabs
 
             if (rectTab.Contains(rectIcon) && DockPane.DockPanel.ShowDocumentIcon && tab.Content.DockHandler.Icon is { } icon)
             {
-                // the image of the icon file nearest to the size, not a stretched 16 px one
-                using Icon sized = new(icon, rectIcon.Size);
-                g.DrawIcon(sized, rectIcon);
+                g.DrawImage(DocumentIconImage(icon, rectIcon.Size), rectIcon);
             }
         }
 
