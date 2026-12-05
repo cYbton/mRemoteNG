@@ -366,11 +366,29 @@ namespace mRemoteNG.App
         internal static DateTime MainEnteredUtc { get; private set; }
         internal static DateTime SplashShownUtc { get; private set; }
 
+        // sysprep fork: the steps of the start (FrmMain), each logged with the time it took
+        private static readonly System.Collections.Generic.List<(string Step, DateTime Utc)> StartSteps = [];
+
+        internal static void MarkStartStep(string step)
+        {
+            lock (StartSteps) StartSteps.Add((step, DateTime.UtcNow));
+        }
+
         internal static string GetStartTimings()
         {
             DateTime processStartUtc = Process.GetCurrentProcess().StartTime.ToUniversalTime();
             double Since(DateTime utc) => utc == default ? double.NaN : (utc - processStartUtc).TotalMilliseconds;
-            return $"Start timings after process start: Main {Since(MainEnteredUtc):N0} ms, splash shown {Since(SplashShownUtc):N0} ms, main window shown {Since(DateTime.UtcNow):N0} ms.";
+            System.Text.StringBuilder steps = new();
+            lock (StartSteps)
+            {
+                DateTime previous = SplashShownUtc == default ? processStartUtc : SplashShownUtc;
+                foreach ((string step, DateTime utc) in StartSteps)
+                {
+                    steps.Append($"{Environment.NewLine}  {step}: {(utc - previous).TotalMilliseconds:N0} ms");
+                    previous = utc;
+                }
+            }
+            return $"Start timings after process start: Main {Since(MainEnteredUtc):N0} ms, splash shown {Since(SplashShownUtc):N0} ms, main window shown {Since(DateTime.UtcNow):N0} ms. Steps (time each took):{steps}";
         }
 
         private static void ShowSplashOnStaThread()

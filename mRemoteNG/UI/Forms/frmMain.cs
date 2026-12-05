@@ -113,8 +113,10 @@ namespace mRemoteNG.UI.Forms
 
         private FrmMain()
         {
+            ProgramRoot.MarkStartStep("until FrmMain is created");
             _showFullPathInTitle = Properties.OptionsAppearancePage.Default.ShowCompleteConsPathInTitle;
             InitializeComponent();
+            ProgramRoot.MarkStartStep("FrmMain.InitializeComponent");
 
             // sysprep fork: the first start (no saved position yet) centres the window on the main screen -
             // upstream took the second screen in Windows' list, which is often not the main one
@@ -131,6 +133,7 @@ namespace mRemoteNG.UI.Forms
             ApplyTheme();
 
             _advancedWindowMenu = new AdvancedWindowMenu(this);
+            ProgramRoot.MarkStartStep("FrmMain theme");
         }
 
         #region Properties
@@ -221,18 +224,24 @@ namespace mRemoteNG.UI.Forms
 
         private void FrmMain_Load(object sender, EventArgs e)
         {
+            ProgramRoot.MarkStartStep("until FrmMain_Load");
             MessageCollector messageCollector = Runtime.MessageCollector;
 
             SettingsLoader settingsLoader = new(this, messageCollector, _quickConnectToolStrip, _externalToolsToolStrip, _multiSshToolStrip, msMain);
             settingsLoader.LoadSettings();
+            ProgramRoot.MarkStartStep("LoadSettings");
 
             MessageCollectorSetup.SetupMessageCollector(messageCollector, _messageWriters);
             MessageCollectorSetup.BuildMessageWritersFromSettings(_messageWriters);
- 
+            ProgramRoot.MarkStartStep("message collector");
+
             Startup.Instance.InitializeProgram(messageCollector);
+            ProgramRoot.MarkStartStep("InitializeProgram");
             Runtime.PluginService.LoadPlugins();
- 
+            ProgramRoot.MarkStartStep("LoadPlugins");
+
             SetMenuDependencies();
+            ProgramRoot.MarkStartStep("SetMenuDependencies");
 
             // sysprep fork: the panel list has to exist before the layout is loaded - on a first start (no
             // pnlLayout.xml) the default layout creates the "General" panel, which was lost when the list was
@@ -241,6 +250,7 @@ namespace mRemoteNG.UI.Forms
 
             DockPanelLayoutLoader uiLoader = new(this, messageCollector);
             uiLoader.LoadPanelsFromXml();
+            ProgramRoot.MarkStartStep("LoadPanelsFromXml");
 
             LockToolbarPositions(Properties.Settings.Default.LockToolbars);
             Properties.Settings.Default.PropertyChanged += OnApplicationSettingChanged;
@@ -250,12 +260,14 @@ namespace mRemoteNG.UI.Forms
 
             _fpChainedWindowHandle = NativeMethods.SetClipboardViewer(Handle);
 
+            ProgramRoot.MarkStartStep("toolbars, theme events, clipboard viewer");
             if (Properties.App.Default.ResetPanels)
                 SetDefaultLayout();
             else
                 SetLayout();
 
             ShowHidePanelTabs();
+            ProgramRoot.MarkStartStep("SetLayout");
 
             // sysprep fork: the start always shows the connection tree, also when Config shares its place and was
             // in front when mRemoteNG was closed
@@ -267,17 +279,22 @@ namespace mRemoteNG.UI.Forms
 
             // Initialize panel binding for Connections and Config panels
             UI.Panels.PanelBinder.Instance.Initialize();
+            ProgramRoot.MarkStartStep("tree activated, PanelBinder");
 
             AppWindows.TreeForm.Focus();
 
             PuttySessionsManager.Instance.StartWatcher();
+            ProgramRoot.MarkStartStep("PuTTY sessions watcher");
 
             Startup.Instance.CreateConnectionsProvider(messageCollector);
+            ProgramRoot.MarkStartStep("CreateConnectionsProvider (connections loaded)");
 
             _advancedWindowMenu.BuildAdditionalMenuItems();
             SystemEvents.DisplaySettingsChanged += _advancedWindowMenu.OnDisplayChanged;
             ApplyLanguage();
+            ProgramRoot.MarkStartStep("window menu, ApplyLanguage");
             toolsMenu.RefreshPluginItems();
+            ProgramRoot.MarkStartStep("RefreshPluginItems");
 
             Opacity = 1;
             //Fix MagicRemove , revision on panel strategy for mdi
@@ -295,10 +312,13 @@ namespace mRemoteNG.UI.Forms
                 Fullscreen.Value = true;
             }
 
+            ProgramRoot.MarkStartStep("window state");
             OptionsForm = new FrmOptions();
+            ProgramRoot.MarkStartStep("FrmOptions");
 
             EnsureGeneralPanel();
             ShowHidePanelTabs();
+            ProgramRoot.MarkStartStep("general panel (end of FrmMain_Load)");
 
             if (!Properties.OptionsTabsPanelsPage.Default.CreateEmptyPanelOnStartUp)
             {
@@ -462,6 +482,7 @@ namespace mRemoteNG.UI.Forms
             // Close the splash screen now that the main window is already visible, then
             // prompt for the profile password before the connection set is loaded.
             ProgramRoot.CloseSplash();
+            ProgramRoot.MarkStartStep("until FrmMain_Shown");
             Runtime.MessageCollector.AddMessage(MessageClass.InformationMsg, ProgramRoot.GetStartTimings(), true); // sysprep fork
             new CredsAndConsSetup().LoadCredsAndCons();
             Application.Idle += PreloadRdpClientOnIdle;
