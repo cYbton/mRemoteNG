@@ -363,13 +363,16 @@ namespace mRemoteNG.UI.Tabs
 
         private static int DocumentIconGapRight => _DocumentIconGapRight;
 
-        // sysprep fork: the tab icon as large as the icons of the connection tree, as far as the tab is high
-        // enough for it
+        // sysprep fork: the tab icon 24 px (an image size of the icon files, so drawn without scaling at 100%) or as
+        // large as the icons of the connection tree if those are larger - as far as the tab is high enough for it
+        private const int _DocumentIconPreferredSize = 24;
+
         private int DocumentIconSize(int tabHeight)
         {
             int treeIconSize = LogicalToDeviceUnits(Math.Clamp(OptionsAppearancePage.Default.ConnectionTreeIconSize, 16, 48));
+            int wanted = Math.Max(treeIconSize, LogicalToDeviceUnits(_DocumentIconPreferredSize));
             int room = tabHeight - LogicalToDeviceUnits(8);
-            return Math.Max(LogicalToDeviceUnits(_DocumentIconWidth), Math.Min(treeIconSize, room));
+            return Math.Max(LogicalToDeviceUnits(_DocumentIconWidth), Math.Min(wanted, room));
         }
 
         // sysprep fork: the tab icon rendered once per icon and size, not on every paint
