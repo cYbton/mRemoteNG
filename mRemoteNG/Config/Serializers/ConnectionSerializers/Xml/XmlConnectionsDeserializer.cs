@@ -502,8 +502,7 @@ namespace mRemoteNG.Config.Serializers.ConnectionSerializers.Xml
                 // RdpVersion and SSHOptions. Those are read only from 2.7 on, so the saved default for new connections
                 // won (on an install upgraded from an older mRemoteNG: clipboard off) - an explicit value in the file
                 // wins now. SSHOptions holds "-hostkey <fingerprint>" for the lab appliances, so PuTTY does not ask
-                // for their host key on the PCs the file is copied to. DisableFullWindowDrag/DisableMenuAnimations:
-                // a window moved inside the session shows only its frame - faster over RDP.
+                // for their host key on the PCs the file is copied to.
                 if (_confVersion < 2.7)
                 {
                     if (xmlnode.Attributes?["RedirectClipboard"] != null)
@@ -512,14 +511,6 @@ namespace mRemoteNG.Config.Serializers.ConnectionSerializers.Xml
                         connectionInfo.RdpVersion = xmlnode.GetAttributeAsEnum("RdpVersion", RdpVersion.Highest);
                     if (xmlnode.Attributes?["SSHOptions"] != null)
                         connectionInfo.SSHOptions = xmlnode.GetAttributeAsString("SSHOptions");
-                    if (xmlnode.Attributes?["DisableFullWindowDrag"] != null)
-                        connectionInfo.DisableFullWindowDrag = xmlnode.GetAttributeAsBool("DisableFullWindowDrag");
-                    if (xmlnode.Attributes?["DisableMenuAnimations"] != null)
-                        connectionInfo.DisableMenuAnimations = xmlnode.GetAttributeAsBool("DisableMenuAnimations");
-                    if (xmlnode.Attributes?["InheritDisableFullWindowDrag"] != null)
-                        connectionInfo.Inheritance.DisableFullWindowDrag = xmlnode.GetAttributeAsBool("InheritDisableFullWindowDrag");
-                    if (xmlnode.Attributes?["InheritDisableMenuAnimations"] != null)
-                        connectionInfo.Inheritance.DisableMenuAnimations = xmlnode.GetAttributeAsBool("InheritDisableMenuAnimations");
                 }
 
                 if (_confVersion >= 2.7)
